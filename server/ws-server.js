@@ -178,6 +178,9 @@ function publicLobbies() {
       // Occupied slots, so the browser can paint the colored player dots.
       slots: room.players.map((p) => p.slot),
       locked: room.locked,
+      // A seed's only player is the seeder's bot, so Quick Play ranks it
+      // below rooms with a real human waiting.
+      seeded: room.seeded,
       latencyMs: typeof host.ws.bbaRttMs === "number" ? host.ws.bbaRttMs : null,
     });
   }

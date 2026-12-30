@@ -60,6 +60,13 @@ Checklist:
   Create Room), a second joins with the room code. The host starts with a bot.
   The guest's grid must match the host's (destroyed crates, bombs, power-ups);
   this exercises `getCellSnapshots` and `applyCellSnapshots`.
+- **Quick Play**: with `yarn seed` running (`SEED_MIN_LOBBIES=1
+  SEED_INTERVAL_MS=5000` is quick), Multiplayer → Quick Play joins the seed,
+  the bot leaves and the lobby shows "Starting in Ns" until a bot-filled
+  match starts. Without the seeder, Quick Play hosts a room with the same
+  countdown and a second Quick Play joins it as a human.
+- **Invite link**: the host clicks the room code ("Copy link"); opening the
+  copied `/?room=ABCD` in another window joins that room.
 - **Spectator**: a third window joining a started room watches the same grid.
 - **Resize / portrait**: the grid and power-ups rescale.
 

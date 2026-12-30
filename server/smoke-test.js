@@ -410,6 +410,16 @@ async function run() {
   const seedCode = seedCreated.code;
   await seedBotQ.recv(); // seed's room broadcast
 
+  const seedBrowser = new WebSocket(WS_URL);
+  await new Promise((r) => (seedBrowser.onopen = r));
+  send(seedBrowser, { t: "browse", page: 0, pageSize: 50 });
+  const seedList = await queued(seedBrowser).recv();
+  seedBrowser.close();
+  assert(
+    seedList.lobbies.find((l) => l.code === seedCode)?.seeded === true,
+    "public list marks a seeded lobby as seeded"
+  );
+
   const seedJoiner = new WebSocket(WS_URL);
   await new Promise((r) => (seedJoiner.onopen = r));
   const seedJoinerQ = queued(seedJoiner);

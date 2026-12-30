@@ -40,7 +40,9 @@ type RoomHandler = (
   code: string,
   players: RoomPlayer[],
   spectators: RoomSpectator[],
-  mapId: string | null
+  mapId: string | null,
+  /** True on the broadcast that made this guest the host (seeded rooms). */
+  promoted: boolean
 ) => void;
 type RelayHandler = (from: number, payload: GamePayload) => void;
 type ErrorHandler = (message: string) => void;
@@ -56,6 +58,8 @@ class RoomClient {
   private name: string = "";
   private spectator = false;
   private mapId: string | null = null;
+  // Joined someone else's room and hasn't been promoted to host yet.
+  private joinedAsGuest = false;
 
   private onReady: ReadyHandler | null = null;
   private onRoom: RoomHandler | null = null;
@@ -149,28 +153,37 @@ class RoomClient {
         this.code = msg.code;
         this.slot = msg.slot;
         this.spectator = false;
+        this.joinedAsGuest = false;
         this.onRoom?.(msg.code, [
           { slot: msg.slot, name: this.name, isHost: true },
-        ], [], this.mapId);
+        ], [], this.mapId, false);
         break;
       case "joined":
         this.code = msg.code;
         this.slot = msg.slot;
         this.spectator = false;
+        this.joinedAsGuest = true;
         break;
       case "spectating":
         this.code = msg.code;
         this.slot = null;
         this.spectator = true;
         break;
-      case "room":
+      case "room": {
+        // Only a seeded room hands its host role to a guest (its bot left).
+        const promoted =
+          this.joinedAsGuest &&
+          msg.players.some((p) => p.slot === this.slot && p.isHost);
+        if (promoted) this.joinedAsGuest = false;
         this.onRoom?.(
           msg.code,
           msg.players,
           msg.spectators ?? [],
-          msg.mapId ?? this.mapId
+          msg.mapId ?? this.mapId,
+          promoted
         );
         break;
+      }
       case "error":
         this.onError?.(msg.message);
         break;
@@ -280,6 +293,7 @@ class RoomClient {
     this.slot = null;
     this.spectator = false;
     this.mapId = null;
+    this.joinedAsGuest = false;
     if (this.ws) {
       this.ws.onclose = null;
       this.ws.close();

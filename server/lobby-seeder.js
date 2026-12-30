@@ -12,6 +12,8 @@
 // run a game, so when the first real player joins, the bot leaves and the
 // relay promotes that joiner to host — the seeded lobby becomes a normal
 // player-owned room, and the seeder tops the list back up on the next check.
+// The promoted player's client counts down to a bot-filled match, the same
+// as a Quick Play room, so the joiner never sits alone.
 //
 // Run with: yarn seed  (WS_URL to target a relay, SEED_INTERVAL_MS and
 // SEED_MIN_LOBBIES to override the defaults, SEED_TOKEN to match a relay

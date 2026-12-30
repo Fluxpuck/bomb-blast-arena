@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isDiscordActivity } from "../../discord/client";
 import { NET_CONFIG } from "../../game/core/config";
 import { MAP_PATTERNS } from "../../game/maps";
 import { usePublicLobbies } from "../../hooks/usePublicLobbies";
@@ -31,6 +32,13 @@ interface LobbyScreenProps {
   roomCode: string | null;
   /** Pre-fills the join box — set when launched from a Discord invite. */
   initialJoinCode?: string;
+  /** Join initialJoinCode right away (a /?room= invite link). */
+  autoJoin?: boolean;
+  onAutoJoined?: () => void;
+  /** Quick Play: join the best open public room or host one. */
+  onQuickPlay?: (name: string) => void;
+  /** When the host's lobby starts by itself, bots in every free slot. */
+  autoStartAt?: number | null;
   /** Lobbies hosted in the same Discord Activity (empty outside Discord). */
   lobbies?: InstanceLobby[];
   players: RoomPlayer[];
@@ -408,6 +416,10 @@ function HostForm({
 export function LobbyScreen({
   roomCode,
   initialJoinCode = "",
+  autoJoin = false,
+  onAutoJoined,
+  onQuickPlay,
+  autoStartAt = null,
   lobbies = [],
   players,
   spectators,
@@ -578,6 +590,32 @@ export function LobbyScreen({
     onJoin(joinCode, name.trim());
   };
 
+  const quickPlay = () => {
+    if (!requireName() || connecting || !onQuickPlay) return;
+    storeNickname(name.trim());
+    setStatus("Finding a match…");
+    onQuickPlay(name.trim());
+  };
+
+  // An invite link joins as soon as the nickname is filled in on mount.
+  useEffect(() => {
+    if (!autoJoin || !nameIsSet || !codeIsValid) return;
+    onAutoJoined?.();
+    joinByCode();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per invite
+  }, [autoJoin, nameIsSet, codeIsValid]);
+
+  // Quick Play countdown: at zero the host starts with every free slot
+  // filled by bots. Humans who join first simply take a slot.
+  const autoStartSeconds =
+    autoStartAt !== null && nowMs > 0 && isHost && roomCode && !solo
+      ? Math.max(0, Math.ceil((autoStartAt - nowMs) / 1000))
+      : null;
+  useEffect(() => {
+    if (autoStartSeconds === 0) onStart(maxBots);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fire on reaching zero only
+  }, [autoStartSeconds]);
+
   const createRoom = () => {
     if (!requireName() || connecting) return;
     storeNickname(name.trim());
@@ -597,15 +635,22 @@ export function LobbyScreen({
   // navigator.clipboard is blocked inside the Discord activity iframe, so
   // fall back to the deprecated execCommand path (still works there with a
   // user gesture), then finally select the code so it can be copied manually.
+  // Outside Discord the copy is a /?room= invite link anyone can click;
+  // inside, links don't open the Activity, so it stays the bare code.
+  const shareText = (code: string) =>
+    isDiscordActivity()
+      ? code
+      : `${window.location.origin}${window.location.pathname}?room=${code}`;
+
   const handleCopyCode = async () => {
     if (!roomCode) return;
     let didCopy = false;
     try {
-      await navigator.clipboard.writeText(roomCode);
+      await navigator.clipboard.writeText(shareText(roomCode));
       didCopy = true;
     } catch {
       const textarea = document.createElement("textarea");
-      textarea.value = roomCode;
+      textarea.value = shareText(roomCode);
       Object.assign(textarea.style, { position: "fixed", opacity: "0" });
       document.body.appendChild(textarea);
       textarea.select();
@@ -824,6 +869,17 @@ export function LobbyScreen({
                   at the row height so short screens scroll this card
                   instead of overflowing the footer. */}
               <div className="self-start flex flex-col gap-3 max-h-full overflow-y-auto">
+                {onQuickPlay && (
+                  <Button
+                    block
+                    variant="green"
+                    size="lg"
+                    disabled={connecting}
+                    onClick={quickPlay}
+                  >
+                    Quick Play
+                  </Button>
+                )}
                 <form
                   className="flex flex-col gap-3 rounded-[14px] bg-white/[.04] border border-[rgba(124,196,255,.14)] p-4"
                   onSubmit={(e) => {
@@ -913,6 +969,18 @@ export function LobbyScreen({
             </div>
 
             {discordLobbyButtons}
+
+            {onQuickPlay && (
+              <Button
+                block
+                variant="green"
+                size="lg"
+                disabled={connecting}
+                onClick={quickPlay}
+              >
+                Quick Play
+              </Button>
+            )}
 
             {/* Code row sits on top; the Join key dims until 4 chars. */}
             <form
@@ -1054,7 +1122,13 @@ export function LobbyScreen({
                   {roomCode}
                 </span>
                 <Label>
-                  {copied ? "Copied!" : copyFailed ? "Ctrl+C" : "Copy"}
+                  {copied
+                    ? "Copied!"
+                    : copyFailed
+                      ? "Ctrl+C"
+                      : isDiscordActivity()
+                        ? "Copy"
+                        : "Copy link"}
                 </Label>
               </button>
               {/* The room's declared map — locked at creation, applied when
@@ -1155,7 +1229,11 @@ export function LobbyScreen({
                   disabled={!canStart}
                   onClick={() => onStart(botCount)}
                 >
-                  {canStart ? "Start Game" : "Add a bot or wait for players"}
+                  {autoStartSeconds !== null
+                    ? `Starting in ${autoStartSeconds}s · Start now`
+                    : canStart
+                      ? "Start Game"
+                      : "Add a bot or wait for players"}
                 </Button>
                 {!solo && (
                   <Button block variant="red" size="sm" onClick={onLeave}>

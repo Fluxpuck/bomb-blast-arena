@@ -60,6 +60,8 @@ import {
   stopHosting,
 } from "../game/net/host";
 import { watchInstanceLobbies } from "../game/net/instanceLobbies";
+import { fetchPublicLobbies } from "../game/net/publicLobbies";
+import { pickQuickPlayLobby, quickPlayDeadline } from "../game/net/quickPlay";
 import { roomClient } from "../game/net/roomClient";
 import { Direction, GameMode, GameState } from "../types/game";
 import {
@@ -131,6 +133,11 @@ export default function Home() {
   // (pre-fills the lobby join box), and whether the SDK has authenticated —
   // gating the presence effect so the first push doesn't fire before auth.
   const [inviteJoinCode, setInviteJoinCode] = useState("");
+  // A /?room=ABCD invite link: the lobby joins that room by itself.
+  const [autoJoinInvite, setAutoJoinInvite] = useState(false);
+  // Quick Play / promoted-seed rooms: when the host's lobby starts the
+  // match by itself, bots filling every free slot. Null = host starts it.
+  const [autoStartAt, setAutoStartAt] = useState<number | null>(null);
   const [discordReady, setDiscordReady] = useState(false);
   // Wall-clock match start for the presence elapsed timer.
   const matchStartMsRef = useRef(0);
@@ -199,7 +206,7 @@ export default function Home() {
   // Room client event wiring
   // =========================
   useEffect(() => {
-    roomClient.setOnRoom((code, players, spectators, mapId) => {
+    roomClient.setOnRoom((code, players, spectators, mapId, promoted) => {
       // The room broadcast is how a join that auto-landed as spectator — or
       // a mid-lobby role switch — reaches React state.
       setIsSpectator(roomClient.isSpectator());
@@ -221,6 +228,13 @@ export default function Home() {
 
       const mySlot = roomClient.getSlot();
       const me = players.find((p) => p.slot === mySlot);
+      // The seeder's bot left, so this player now owns an otherwise empty
+      // room. Count down to a bot-filled match instead of leaving them
+      // waiting alone.
+      if (promoted) {
+        setIsGuest(false);
+        setAutoStartAt(quickPlayDeadline());
+      }
       setLobbyState((prev) => ({
         ...prev,
         code,
@@ -320,6 +334,21 @@ export default function Home() {
       const code = getLaunchRoomCode();
       if (code) joinFromDiscordRef.current(code);
     });
+  }, []);
+
+  // Invite link (/?room=ABCD) outside Discord: open the multiplayer lobby,
+  // which joins that room as soon as it has a nickname. The param is
+  // dropped so leaving the room and reloading doesn't rejoin it.
+  useEffect(() => {
+    if (isDiscordActivity()) return;
+    const url = new URL(window.location.href);
+    const code = url.searchParams.get("room")?.toUpperCase().replace(/[^A-Z]/g, "");
+    if (code?.length !== 4) return;
+    url.searchParams.delete("room");
+    window.history.replaceState(null, "", url);
+    setInviteJoinCode(code);
+    setAutoJoinInvite(true);
+    setGameState(GameState.LOBBY);
   }, []);
 
   // Watch the Activity instance's lobbies as soon as the SDK handshake
@@ -543,6 +572,7 @@ export default function Home() {
     mapId?: string
   ) => {
     setLobbyState((prev) => ({ ...prev, connecting: true, error: null, myName: name }));
+    setAutoStartAt(null);
     // A creator is never a guest or spectator — clear stale flags a failed
     // join/spectate may have left, or the next match would wait for a host
     // start payload that never comes.
@@ -558,6 +588,22 @@ export default function Home() {
         error: relayConnectError,
       }));
     }
+  };
+
+  // Quick Play: join the open public room with the most humans waiting, or
+  // host a fresh public one. Either way the match starts by itself — a
+  // promoted seed via the room handler, a new room via autoStartAt here.
+  const handleQuickPlay = async (name: string) => {
+    setLobbyState((prev) => ({ ...prev, connecting: true, error: null, myName: name }));
+    // An unreachable list just means hosting; create reports the real error.
+    const page = await fetchPublicLobbies(0, 50).catch(() => null);
+    const lobby = pickQuickPlayLobby(page?.lobbies ?? []);
+    if (lobby) {
+      handleJoinRoom(lobby.code, name);
+      return;
+    }
+    await handleCreateRoom(name, true, undefined, "random");
+    setAutoStartAt(quickPlayDeadline());
   };
 
   const handleJoinRoom = async (code: string, name: string) => {
@@ -640,6 +686,7 @@ export default function Home() {
 
   // Actually launches the online game once the host has chosen a map.
   const startOnlineGame = (bots: number) => {
+    setAutoStartAt(null);
     const mySlot = roomClient.getSlot();
     const roster: RosterEntry[] = lobbyState.players.map((p) => ({
       id: `player-${p.slot + 1}`,
@@ -906,6 +953,10 @@ export default function Home() {
             error={soloLobby ? null : lobbyState.error}
             connecting={lobbyState.connecting}
             initialJoinCode={inviteJoinCode}
+            autoJoin={autoJoinInvite}
+            onAutoJoined={() => setAutoJoinInvite(false)}
+            onQuickPlay={handleQuickPlay}
+            autoStartAt={autoStartAt}
             lobbies={joinableLobbies}
             onCreate={handleCreateRoom}
             onJoin={handleJoinRoom}

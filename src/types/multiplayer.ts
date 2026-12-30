@@ -60,6 +60,8 @@ export interface PublicLobby {
   slots: number[];
   /** True while a match is running — joining then lands as a spectator. */
   locked: boolean;
+  /** Hosted by the lobby seeder's bot: no human is waiting in it yet. */
+  seeded: boolean;
   /**
    * Round-trip latency between the relay and this lobby's host, measured by
    * the relay's heartbeat pings (the variable half of a guest's
