@@ -63,7 +63,7 @@ const SEED_TOKEN = process.env.SEED_TOKEN || "bomb-blast-local-seed";
 /**
  * @typedef {{ slot: number, name: string, ws: import("ws").WebSocket, isHost: boolean }} Player
  * @typedef {{ name: string, ws: import("ws").WebSocket }} Spectator
- * @typedef {{ code: string, name: string, mapId: string | null, players: Player[], spectators: Spectator[], locked: boolean, instanceId: string | null, isPublic: boolean, seeded: boolean }} Room
+ * @typedef {{ code: string, name: string, mapId: string | null, players: Player[], spectators: Spectator[], locked: boolean, instanceId: string | null, isPublic: boolean, seeded: boolean, quickPlay: boolean }} Room
  * @typedef {{ room: Room, player: Player | Spectator, isSpectator: boolean } | { browser: true, ws: import("ws").WebSocket }} Session
  */
 
@@ -178,6 +178,11 @@ function publicLobbies() {
       // Occupied slots, so the browser can paint the colored player dots.
       slots: room.players.map((p) => p.slot),
       locked: room.locked,
+      // A seed's only player is the seeder's bot, so Quick Play ranks it
+      // below rooms with a real human waiting.
+      seeded: room.seeded,
+      // Starts by itself soon, so Quick Play may send players here.
+      quickPlay: room.quickPlay,
       latencyMs: typeof host.ws.bbaRttMs === "number" ? host.ws.bbaRttMs : null,
     });
   }
@@ -282,6 +287,8 @@ function leaveRoom(session) {
   if (canPromoteHost) {
     room.players[0].isHost = true;
     room.seeded = false;
+    // The promoted host's client counts down to a bot-filled match.
+    room.quickPlay = true;
     log(`[room ${room.code}] seed left, slot ${room.players[0].slot} promoted to host`);
     broadcastRoom(room);
   } else if (wasHost) {
@@ -333,6 +340,9 @@ function handleMessage(session, data) {
     case "lock": {
       if (session.isSpectator || !player.isHost) return;
       room.locked = true;
+      // After its first match a Quick Play room waits for its host like any
+      // other room, so Quick Play stops sending players to it.
+      room.quickPlay = false;
       log(`[room ${room.code}] locked (match started)`);
       notifyInstance(room.instanceId);
       break;
@@ -458,6 +468,8 @@ wss.on("connection", (ws) => {
           // Rooms join the public lobby list unless the creator opts out.
           isPublic: msg.isPublic !== false,
           seeded: msg.seed === true,
+          // The host's client starts the match by itself after a countdown.
+          quickPlay: msg.quickPlay === true,
         };
         const player = { slot: 0, name: hostName, ws, isHost: true };
         room.players.push(player);

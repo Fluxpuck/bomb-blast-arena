@@ -410,6 +410,16 @@ async function run() {
   const seedCode = seedCreated.code;
   await seedBotQ.recv(); // seed's room broadcast
 
+  const seedBrowser = new WebSocket(WS_URL);
+  await new Promise((r) => (seedBrowser.onopen = r));
+  send(seedBrowser, { t: "browse", page: 0, pageSize: 50 });
+  const seedList = await queued(seedBrowser).recv();
+  seedBrowser.close();
+  assert(
+    seedList.lobbies.find((l) => l.code === seedCode)?.seeded === true,
+    "public list marks a seeded lobby as seeded"
+  );
+
   const seedJoiner = new WebSocket(WS_URL);
   await new Promise((r) => (seedJoiner.onopen = r));
   const seedJoinerQ = queued(seedJoiner);
@@ -432,6 +442,17 @@ async function run() {
       promotedRoom.players.length === 1 &&
       promotedRoom.players[0].isHost === true,
     "joiner is promoted to host when the seed leaves"
+  );
+
+  const promotedBrowser = new WebSocket(WS_URL);
+  await new Promise((r) => (promotedBrowser.onopen = r));
+  send(promotedBrowser, { t: "browse", page: 0, pageSize: 50 });
+  const promotedList = await queued(promotedBrowser).recv();
+  promotedBrowser.close();
+  const promotedEntry = promotedList.lobbies.find((l) => l.code === seedCode);
+  assert(
+    promotedEntry?.seeded === false && promotedEntry?.quickPlay === true,
+    "a promoted seed is listed as a Quick Play room"
   );
 
   // The promoted room is normal: when its new host leaves it closes instead

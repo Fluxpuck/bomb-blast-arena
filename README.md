@@ -35,8 +35,12 @@ Pick a mode and outlast everyone else in the arena:
 
 - **Solo** opens your own private lobby (no server needed). Choose 1–3 bots,
   pick a map, and play. You can pause with `Esc`.
-- **Multiplayer** opens the online lobby browser. Join a room or host your
-  own, and add bots to fill the free slots — or start alone against bots.
+- **Multiplayer** opens the online lobby browser. **Quick Play** puts you in
+  an open room that starts by itself (another Quick Play room or a seeded
+  lobby), or hosts one that starts after 15 seconds with bots in the empty
+  slots. You can
+  also join a room or host your own, and add bots to fill the free slots —
+  or start alone against bots.
 
 | Action        | Keys                    |
 | ------------- | ----------------------- |
@@ -84,7 +88,9 @@ To play online:
 2. Click **+ Create Lobby**, then **Create Room** — you'll get a 4-letter
    code. Pick **Private** to keep it code-only; public rooms appear in the
    room list (sorted by host latency) for anyone to join.
-3. Share the code. Other players enter it and click **Join**.
+3. Click the code to copy an invite link (`/?room=ABCD`); opening it joins
+   the room straight away. Players can also enter the code and click
+   **Join**. Inside Discord the copy is the bare code.
 4. The host picks how many **Bots** fill the free slots (0 up to the free
    slots), then clicks **Start Game**. With at least one bot the host can
    start alone.
@@ -101,7 +107,8 @@ Tune with `SEED_MIN_LOBBIES` and `SEED_INTERVAL_MS` (defaults 3 and 240000);
 only open lobbies count, so full or in-game rooms still trigger seeding.
 Seed rooms are hosted by the process under themed names; when a real player
 joins, the bot leaves and the joiner is promoted to host, so a seeded lobby
-becomes a normal room. The `seeder` service in `docker-compose.yml` runs it
+becomes a normal room. The promoted host's lobby then counts down 15 seconds
+and starts with bots in the empty slots, so nobody waits alone. The `seeder` service in `docker-compose.yml` runs it
 next to the relay automatically. `seed:true` is gated by a shared
 `SEED_TOKEN` (same env on relay and seeder; the built-in default covers
 local development — override it in deployments).
