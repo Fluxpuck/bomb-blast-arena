@@ -138,6 +138,9 @@ export default function Home() {
   // Quick Play / promoted-seed rooms: when the host's lobby starts the
   // match by itself, bots filling every free slot. Null = host starts it.
   const [autoStartAt, setAutoStartAt] = useState<number | null>(null);
+  // Bumped when the player leaves the lobby, so a Quick Play still waiting
+  // on the lobby list doesn't join or create a room behind their back.
+  const quickPlayAttemptRef = useRef(0);
   const [discordReady, setDiscordReady] = useState(false);
   // Wall-clock match start for the presence elapsed timer.
   const matchStartMsRef = useRef(0);
@@ -569,7 +572,8 @@ export default function Home() {
     name: string,
     isPublic: boolean,
     roomName?: string,
-    mapId?: string
+    mapId?: string,
+    quickPlay = false
   ) => {
     setLobbyState((prev) => ({ ...prev, connecting: true, error: null, myName: name }));
     setAutoStartAt(null);
@@ -580,7 +584,7 @@ export default function Home() {
     setIsSpectator(false);
     try {
       await roomClient.connect();
-      roomClient.createRoom(name, isPublic, roomName, mapId);
+      roomClient.createRoom(name, isPublic, roomName, mapId, quickPlay);
     } catch {
       setLobbyState((prev) => ({
         ...prev,
@@ -594,15 +598,18 @@ export default function Home() {
   // host a fresh public one. Either way the match starts by itself — a
   // promoted seed via the room handler, a new room via autoStartAt here.
   const handleQuickPlay = async (name: string) => {
+    const attempt = ++quickPlayAttemptRef.current;
     setLobbyState((prev) => ({ ...prev, connecting: true, error: null, myName: name }));
     // An unreachable list just means hosting; create reports the real error.
     const page = await fetchPublicLobbies(0, 50).catch(() => null);
+    // The player backed out while the list was loading.
+    if (attempt !== quickPlayAttemptRef.current) return;
     const lobby = pickQuickPlayLobby(page?.lobbies ?? []);
     if (lobby) {
       handleJoinRoom(lobby.code, name);
       return;
     }
-    await handleCreateRoom(name, true, undefined, "random");
+    await handleCreateRoom(name, true, undefined, "random", true);
     setAutoStartAt(quickPlayDeadline());
   };
 
@@ -632,6 +639,7 @@ export default function Home() {
   };
 
   const handleLeaveRoom = () => {
+    quickPlayAttemptRef.current++;
     roomClient.leaveRoom();
     setIsGuest(false);
     setIsSpectator(false);
@@ -649,6 +657,7 @@ export default function Home() {
   };
 
   const handleLobbyBack = () => {
+    quickPlayAttemptRef.current++;
     roomClient.reset();
     stopGuestView();
     setIsGuest(false);
@@ -671,6 +680,9 @@ export default function Home() {
   // Host: start the online game
   // =========================
   const handleStartOnlineGame = (bots: number) => {
+    // Disarm here, not at launch: the map picker's Back returns to a lobby
+    // that would otherwise fire the expired countdown again.
+    setAutoStartAt(null);
     // The map was picked at room creation and is advertised to joiners —
     // start on it directly instead of re-picking on the map-select screen.
     // Rooms without a declared map (created before map support) fall back
@@ -686,7 +698,6 @@ export default function Home() {
 
   // Actually launches the online game once the host has chosen a map.
   const startOnlineGame = (bots: number) => {
-    setAutoStartAt(null);
     const mySlot = roomClient.getSlot();
     const roster: RosterEntry[] = lobbyState.players.map((p) => ({
       id: `player-${p.slot + 1}`,

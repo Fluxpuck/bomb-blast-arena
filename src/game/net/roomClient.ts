@@ -213,7 +213,8 @@ class RoomClient {
     name: string,
     isPublic = true,
     roomName?: string,
-    mapId?: string
+    mapId?: string,
+    quickPlay = false
   ) {
     this.name = name;
     this.mapId = mapId ?? null;
@@ -222,8 +223,8 @@ class RoomClient {
     const instanceId = getDiscordInstanceId();
     this.send(
       instanceId
-        ? { t: "create", name, instanceId, isPublic, roomName, mapId }
-        : { t: "create", name, isPublic, roomName, mapId }
+        ? { t: "create", name, instanceId, isPublic, roomName, mapId, quickPlay }
+        : { t: "create", name, isPublic, roomName, mapId, quickPlay }
     );
   }
 

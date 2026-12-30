@@ -62,6 +62,8 @@ export interface PublicLobby {
   locked: boolean;
   /** Hosted by the lobby seeder's bot: no human is waiting in it yet. */
   seeded: boolean;
+  /** The host's lobby starts by itself after a countdown (Quick Play). */
+  quickPlay: boolean;
   /**
    * Round-trip latency between the relay and this lobby's host, measured by
    * the relay's heartbeat pings (the variable half of a guest's
@@ -87,7 +89,7 @@ export interface RosterEntry {
 
 export type ClientToServerMessage =
   /** instanceId tags the room with its Discord Activity instance; isPublic opts the room out of the public lobby list when false (public by default); roomName (≤24) is the room's display name in the list (default "<name>'s room"); mapId names the host's declared map preset; seed marks a seeder-hosted lobby that promotes its first joiner to host and requires the relay's shared seedToken (server-side only — clients never send either). */
-  | { t: "create"; name: string; instanceId?: string; isPublic?: boolean; roomName?: string; mapId?: string; seed?: boolean; seedToken?: string }
+  | { t: "create"; name: string; instanceId?: string; isPublic?: boolean; roomName?: string; mapId?: string; seed?: boolean; seedToken?: string; quickPlay?: boolean }
   | { t: "join"; code: string; name: string }
   | { t: "spectate"; code: string; name: string }
   /** Subscribe to one Discord instance's lobbies (never joins a room). */

@@ -36,8 +36,9 @@ Pick a mode and outlast everyone else in the arena:
 - **Solo** opens your own private lobby (no server needed). Choose 1–3 bots,
   pick a map, and play. You can pause with `Esc`.
 - **Multiplayer** opens the online lobby browser. **Quick Play** puts you in
-  the open public room with the most players waiting, or hosts one that
-  starts by itself after 15 seconds with bots in the empty slots. You can
+  an open room that starts by itself (another Quick Play room or a seeded
+  lobby), or hosts one that starts after 15 seconds with bots in the empty
+  slots. You can
   also join a room or host your own, and add bots to fill the free slots —
   or start alone against bots.
 

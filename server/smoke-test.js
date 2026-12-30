@@ -444,6 +444,17 @@ async function run() {
     "joiner is promoted to host when the seed leaves"
   );
 
+  const promotedBrowser = new WebSocket(WS_URL);
+  await new Promise((r) => (promotedBrowser.onopen = r));
+  send(promotedBrowser, { t: "browse", page: 0, pageSize: 50 });
+  const promotedList = await queued(promotedBrowser).recv();
+  promotedBrowser.close();
+  const promotedEntry = promotedList.lobbies.find((l) => l.code === seedCode);
+  assert(
+    promotedEntry?.seeded === false && promotedEntry?.quickPlay === true,
+    "a promoted seed is listed as a Quick Play room"
+  );
+
   // The promoted room is normal: when its new host leaves it closes instead
   // of promoting again.
   const seedWatcher = new WebSocket(WS_URL);
